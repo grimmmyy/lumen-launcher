@@ -120,11 +120,14 @@ public class MainActivity extends Activity implements HomeAdapter.Host {
 
     // ---- Lifecycle ----------------------------------------------------------
 
+    private int restoreGeneration;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         shownAt = SystemClock.uptimeMillis();
-        // A fresh install picks up /sdcard/Lumen/lumen-settings.json if it's there.
+        // Older Android only; on 11+ the setup script restores through RestoreReceiver.
+        restoreGeneration = RestoreReceiver.generation;
         boolean restored = Backup.restoreOnFirstRun(this);
         setContentView(R.layout.activity_main);
         prefs = new Prefs(this);
@@ -219,6 +222,10 @@ public class MainActivity extends Activity implements HomeAdapter.Host {
     @Override
     protected void onResume() {
         super.onResume();
+        if (restoreGeneration != RestoreReceiver.generation) {
+            restoreGeneration = RestoreReceiver.generation;
+            recreate(); // the setup script restored settings while Lumen was running
+        }
         shownAt = SystemClock.uptimeMillis();
         rebuild(); // cheap no-op unless recents or settings changed while away
         updateGreeting();
@@ -1371,7 +1378,7 @@ public class MainActivity extends Activity implements HomeAdapter.Host {
     private void restoreSettings() {
         java.io.File f = Backup.find();
         if (f == null) {
-            toast("No " + Backup.NAME + " in /sdcard/Lumen or Download");
+            toast("Lumen can't read a backup here. Run the setup script with the TV connected to restore it.");
             return;
         }
         Sheet.with(this, "Restore settings").subtitle("Replaces your Top Shelf, groups, profiles and options with "

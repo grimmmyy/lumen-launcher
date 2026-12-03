@@ -41,7 +41,8 @@ them, and stays smooth on cheap hardware.
   downloads it, checks that it's Lumen and signed with the same key, and installs it after you confirm
   (Settings → Updates; the Lumen tile in the Quick row says when one is ready).
 - **Back up and restore settings**: Settings → Back up settings saves your Top Shelf, groups, profiles and
-  options to `Download/lumen-settings.json`; a new install restores from `/sdcard/Lumen/lumen-settings.json`.
+  options to `Download/lumen-settings.json`. After reinstalling, run the setup script: it restores that file
+  (or `/sdcard/Lumen/lumen-settings.json`) over ADB, because Android 11+ doesn't let Lumen read it itself.
 - **Lumen's own menus**: settings, app options and choices open in a panel that slides in from the
   right, in the same typeface and focus style as Home, instead of the system dialogs. Back closes it.
 - **Inter typeface**, and optional interface sounds (off by default; TVs often delay HDMI audio).

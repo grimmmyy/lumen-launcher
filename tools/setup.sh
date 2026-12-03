@@ -3,14 +3,19 @@
 #
 #   ./tools/setup.sh 192.168.1.50            # Lumen already installed
 #   ./tools/setup.sh 192.168.1.50 lumen.apk  # install it too
+#   ./tools/setup.sh 192.168.1.50 "" lumen-settings.json  # restore a backup from this computer
+#
+# Without a settings file, a fresh install restores /sdcard/Lumen/lumen-settings.json,
+# or the newest backup in Download, if there is one.
 #
 # Needs ADB (Android platform-tools) and, on the TV, Settings > My Fire TV >
 # Developer options > ADB debugging. The first time, the TV asks whether to
 # allow this computer: choose Allow. Safe to run again.
 set -e
-[ -n "$1" ] || { echo "usage: $0 <fire-tv-ip> [lumen.apk]"; exit 1; }
+[ -n "$1" ] || { echo "usage: $0 <fire-tv-ip> [lumen.apk] [lumen-settings.json]"; exit 1; }
 DEVICE="$1"; case "$DEVICE" in *:*) ;; *) DEVICE="$DEVICE:5555";; esac
 APK="$2"
+SETTINGS="$3"
 PKG=io.github.grimmmyy.lumen
 SERVICE="$PKG/$PKG.HomeWatcherService"
 step() { printf '\033[36m- %s\033[0m\n' "$1"; }
@@ -20,8 +25,27 @@ step "Connecting to $DEVICE (choose Allow on the TV if it asks)"
 adb connect "$DEVICE"
 [ "$(adb -s "$DEVICE" get-state 2>/dev/null)" = device ] || { echo "Couldn't connect. Is ADB debugging on?"; exit 1; }
 
+FRESH=$(sh_ "pm path $PKG")
+
 if [ -n "$APK" ]; then step "Installing $APK"; adb -s "$DEVICE" install -r "$APK"; fi
 [ -n "$(sh_ "pm path $PKG")" ] || { echo "Lumen isn't installed. Run again with the APK path."; exit 1; }
+
+DATA=""
+if [ -n "$SETTINGS" ]; then
+  DATA=$(base64 < "$SETTINGS" | tr -d '
+')
+elif [ -z "$FRESH" ]; then
+  BACKUP=$(sh_ "ls /sdcard/Lumen/lumen-settings.json 2>/dev/null || ls -t /sdcard/Download/lumen-settings*.json 2>/dev/null | head -n 1")
+  if [ -n "$BACKUP" ]; then DATA=$(sh_ "base64 '$BACKUP'" | tr -d '
+'); fi
+fi
+if [ -n "$DATA" ]; then
+  step "Restoring your settings backup"
+  case "$(sh_ "am broadcast --include-stopped-packages -n $PKG/$PKG.RestoreReceiver --es data $DATA")" in
+    *result=1*) echo "  restored" ;;
+    *) echo "  Settings were not restored (needs a newer Lumen, or the file isn't a Lumen backup)." ;;
+  esac
+fi
 
 step "Home button: opens Lumen"
 CURRENT=$(sh_ "settings get secure enabled_accessibility_services")

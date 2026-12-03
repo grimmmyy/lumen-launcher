@@ -5,17 +5,21 @@
 .EXAMPLE
   ./tools/setup.ps1 -Device 192.168.1.50
   ./tools/setup.ps1 -Device 192.168.1.50 -Apk lumen.apk
+  ./tools/setup.ps1 -Device 192.168.1.50 -Settings lumen-settings.json
 
 .NOTES
   Needs ADB (Android platform-tools) and, on the TV, Settings > My Fire TV >
   Developer options > ADB debugging. The first time, the TV asks whether to
   allow this computer: choose Allow.
-  Steps: install (with -Apk), Home button, Now Playing, wallpaper access, then open Lumen
+  Settings backup: -Settings restores a file from this computer. Otherwise a fresh
+  install restores /sdcard/Lumen/lumen-settings.json, or the newest backup in Download.
+  Steps: install (with -Apk), restore settings, Home button, Now Playing, wallpaper access, then open Lumen
   and compile it ahead of time. Each step says what it did. Safe to run again.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Device,
-    [string]$Apk = ''
+    [string]$Apk = '',
+    [string]$Settings = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,11 +39,27 @@ Step "Connecting to $Device (choose Allow on the TV if it asks)"
 adb connect $Device | Out-Host
 if ((adb -s $Device get-state 2>$null) -ne 'device') { throw "Couldn't connect to $Device. Is ADB debugging on?" }
 
+$fresh = -not (Shell "pm path $pkg")
+
 if ($Apk) {
     Step "Installing $Apk"
     adb -s $Device install -r $Apk | Out-Host
 }
 if (-not (Shell "pm path $pkg")) { throw "Lumen isn't installed. Run again with -Apk path\to\lumen.apk." }
+
+$data = ''
+if ($Settings) {
+    $data = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path $Settings).ProviderPath))
+} elseif ($fresh) {
+    $backup = Shell 'ls /sdcard/Lumen/lumen-settings.json 2>/dev/null || ls -t /sdcard/Download/lumen-settings*.json 2>/dev/null | head -n 1'
+    if ($backup) { $data = (Shell "base64 '$backup'") -replace '\s', '' }
+}
+if ($data) {
+    Step 'Restoring your settings backup'
+    $result = Shell "am broadcast --include-stopped-packages -n $pkg/$pkg.RestoreReceiver --es data $data"
+    if ($result -match 'result=1\b') { Write-Host '  restored' }
+    else { Write-Warning "Settings were not restored (needs a newer Lumen, or the file isn't a Lumen backup)." }
+}
 
 Step 'Home button: opens Lumen'
 $current = Shell 'settings get secure enabled_accessibility_services'

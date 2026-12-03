@@ -27,10 +27,10 @@ import java.util.Set;
  * Settings backup and restore: Top Shelf, groups, profiles, hidden apps,
  * layout and options, weather place and update settings, as one JSON file.
  *
- * Back up writes Download/lumen-settings.json. Restore reads
- * /sdcard/Lumen/lumen-settings.json (or the Download copy). A fresh install
- * restores automatically when that file exists, so moving to another TV, or
- * reinstalling, keeps your layout.
+ * Back up writes Download/lumen-settings.json. After a reinstall, Android 11+
+ * does not let Lumen read that file back (storage permissions cover media only),
+ * so the setup script reads it over ADB and hands it to {@link RestoreReceiver}.
+ * Older Android can also restore straight from /sdcard/Lumen or Download.
  */
 final class Backup {
     static final String NAME = "lumen-settings.json";
@@ -61,6 +61,10 @@ final class Backup {
         byte[] data = root.toString(1).getBytes(StandardCharsets.UTF_8);
 
         if (Build.VERSION.SDK_INT >= 29) {
+            // Replace our earlier backup: inserting again would leave the old one under
+            // this name and save the new one as "lumen-settings (1).json".
+            ctx.getContentResolver().delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    MediaStore.Downloads.DISPLAY_NAME + "=?", new String[]{NAME});
             ContentValues cv = new ContentValues();
             cv.put(MediaStore.Downloads.DISPLAY_NAME, NAME);
             cv.put(MediaStore.Downloads.MIME_TYPE, "application/json");
@@ -93,6 +97,10 @@ final class Backup {
             int off = 0, n;
             while (off < data.length && (n = in.read(data, off, data.length - off)) > 0) off += n;
         }
+        restore(ctx, data);
+    }
+
+    static void restore(Context ctx, byte[] data) throws Exception {
         JSONObject files = new JSONObject(new String(data, StandardCharsets.UTF_8)).getJSONObject("prefs");
         for (String name : FILES) {
             JSONObject f = files.optJSONObject(name);
